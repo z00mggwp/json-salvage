@@ -167,6 +167,29 @@ class BooleanSchema extends Schema<boolean> {
   }
 }
 
+const ISO_DATE = /^(\d{4}-\d{2}-\d{2})(?:T((?:[01]\d|2[0-3]):[0-5]\d)(?::([0-5]\d)(?:\.(\d+))?)?(Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)?)?$/;
+
+function parseIsoDate(text: string): Date | undefined {
+  const match = ISO_DATE.exec(text);
+  if (!match) return undefined;
+  const [, day, time, seconds = '00', fraction = '', zone = 'Z'] = match;
+  // Check the calendar day before applying the offset: Date can roll February 30 into March.
+  const midnight = new Date(day!);
+  if (!Number.isFinite(midnight.getTime()) || midnight.toISOString().slice(0, 10) !== day) return undefined;
+  if (!time) return midnight;
+  const ms = fraction.slice(0, 3).padEnd(3, '0');
+  return new Date(`${day}T${time}:${seconds}.${ms}${zone}`);
+}
+
+class DateSchema extends Schema<Date> {
+  _run(v: unknown, path: MutablePath, ctx: Ctx): Result<Date> {
+    const date = v instanceof Date ? v : typeof v === 'string' ? parseIsoDate(v) : undefined;
+    if (date && Number.isFinite(date.getTime())) return date;
+    const received = typeof v === 'string' ? JSON.stringify(v) : v instanceof Date ? '"Invalid Date"' : describe(v);
+    return fail(ctx, path, `expected ISO date string, received ${received}`);
+  }
+}
+
 type LiteralValue = string | number | boolean | null;
 
 class LiteralSchema<T extends LiteralValue> extends Schema<T> {
@@ -387,6 +410,7 @@ export const s = {
   number: (opts?: NumberOptions): Schema<number> => new NumberSchema(opts),
   integer: (opts?: Omit<NumberOptions, 'int'>): Schema<number> => new NumberSchema({ ...opts, int: true }),
   boolean: (): Schema<boolean> => new BooleanSchema(),
+  date: (): Schema<Date> => new DateSchema(),
   literal: <T extends LiteralValue>(value: T): Schema<T> => new LiteralSchema(value),
   enum: <const T extends readonly [string, ...string[]]>(values: T): Schema<T[number]> => new EnumSchema(values),
   array: <T>(item: Schema<T>, opts?: ArrayOptions): Schema<T[]> => new ArraySchema(item, opts),

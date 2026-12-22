@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { s } from '../src/index.js';
+import { describe, expect, expectTypeOf, it } from 'vitest';
+import { type Infer, parse, s } from '../src/index.js';
 
 const ok = <T>(r: { success: boolean; data?: T }) => {
   expect(r.success).toBe(true);
@@ -34,6 +34,44 @@ describe('primitives', () => {
 
   it('unknown accepts anything', () => {
     expect(ok(s.unknown().safeValidate({ a: 1 }))).toEqual({ a: 1 });
+  });
+});
+
+describe('s.date()', () => {
+  it('infers Date and parses ISO dates in objects without coercion', () => {
+    const Event = s.object({ at: s.date() });
+    expectTypeOf<Infer<typeof Event>>().toEqualTypeOf<{ at: Date }>();
+    const event = parse('{"at":"2000-02-29"}', Event);
+    expect(event.at.toISOString()).toBe('2000-02-29T00:00:00.000Z');
+  });
+
+  it.each([
+    ['2024-02-29T23:59', '2024-02-29T23:59:00.000Z'],
+    ['2024-02-29T23:59:59.1Z', '2024-02-29T23:59:59.100Z'],
+    ['2024-02-29T23:59:59.1239Z', '2024-02-29T23:59:59.123Z'],
+    ['2024-03-01T00:15:00+01:30', '2024-02-29T22:45:00.000Z'],
+    ['2024-02-29T21:00:00.123-04:00', '2024-03-01T01:00:00.123Z'],
+  ])('normalizes %s to UTC', (input, expected) => {
+    expect(ok(s.date().safeValidate(input)).toISOString()).toBe(expected);
+  });
+
+  it('accepts valid Date objects but not invalid dates or numeric timestamps', () => {
+    const epoch = new Date(0);
+    expect(ok(s.date().safeValidate(epoch))).toEqual(epoch);
+    for (const input of [new Date(NaN), 0, null, true, {}, []]) {
+      expect(s.date().safeValidate(input, { coerce: true }).success).toBe(false);
+    }
+  });
+
+  it.each([
+    '02/28/2024', '1900-02-29', '2024-04-31T12:00Z', '2024-13-01',
+    '2024-01-01T24:00Z', '2024-01-01T12:60Z', '2024-01-01T12:00:60Z',
+    '2024-01-01T12:00+24:00', '2024-01-01T12:00-03:60',
+  ])('reports the original value and path for %s', (input) => {
+    const S = s.object({ dates: s.array(s.date()) });
+    expect(issues(S.safeValidate({ dates: ['2024-01-01', input] }))).toEqual([
+      { path: ['dates', 1], message: `expected ISO date string, received "${input}"` },
+    ]);
   });
 });
 

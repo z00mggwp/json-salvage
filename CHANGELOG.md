@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Add `s.date()` to validate ISO date strings and existing `Date` objects and return a `Date`.
 - Accept `#` line comments where whitespace is allowed during repair. Hashes inside strings stay intact.
 
 ## [0.1.0] - 2026-12-21

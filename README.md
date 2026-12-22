@@ -143,6 +143,7 @@ Options:
 s.string({ min?, max?, pattern? })
 s.number({ int?, min?, max? })   s.integer({ min?, max? })
 s.boolean()
+s.date()                         // outputs a Date
 s.literal('value')               s.enum(['a', 'b'])
 s.array(item, { min?, max? })
 s.object(shape, { unknownKeys?: 'strip' | 'passthrough' | 'strict' })  // default: strip
@@ -156,6 +157,19 @@ type T = Infer<typeof schema>
 ```
 
 Every built-in schema is itself a Standard Schema, so it can be used by other libraries too.
+
+### Dates
+
+`s.date()` accepts valid `Date` objects and ISO strings without requiring `coerce`.
+Use `YYYY-MM-DD` (midnight UTC) or append `THH:mm`, optional `:ss` with optional
+fractional seconds, and an optional `Z` or `±HH:mm` offset. Times without an offset
+use UTC. Fractional seconds are truncated to milliseconds. Invalid calendar dates,
+locale-specific formats and numeric timestamps are rejected.
+
+```ts
+const start = parse('"2024-03-01T00:15:00+01:30"', s.date());
+start.toISOString(); // '2024-02-29T22:45:00.000Z'
+```
 
 ## What gets repaired
 
